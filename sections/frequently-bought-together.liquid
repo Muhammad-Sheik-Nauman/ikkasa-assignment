@@ -1,0 +1,269 @@
+<div class="page-width fbt-wrapper">
+
+  <h2
+    style="
+      color: {{ section.settings.title_color }};
+      font-size: {{ section.settings.title_size }}px;
+      font-weight: {{ section.settings.font_weight }};
+    "
+  >
+    Frequently Bought Together
+  </h2>
+
+  <p class="fbt-offer-text">
+    Buy more to save more. Discounts apply automatically when you add matching items.
+  </p>
+
+  <form id="fbt-form">
+
+    <ul class="fbt-products fbt-{{ section.settings.layout }}">
+
+      {% for product_item in collections.all.products limit: 3 %}
+        {% unless product_item.id == product.id %}
+
+          <li class="fbt-item">
+
+            <input
+              type="checkbox"
+              class="fbt-checkbox"
+              data-price="{{ product_item.price }}"
+              data-variant="{{ product_item.variants.first.id }}"
+            >
+
+            {% if product_item.featured_image %}
+              <img
+                src="{{ product_item.featured_image | image_url: width: 90 }}"
+                alt="{{ product_item.title }}"
+                width="90"
+                height="90"
+              >
+            {% endif %}
+
+            <div class="fbt-info">
+              <div class="fbt-title">{{ product_item.title }}</div>
+              <div class="fbt-price">{{ product_item.price | money }}</div>
+            </div>
+
+          </li>
+
+        {% endunless %}
+      {% endfor %}
+
+    </ul>
+
+    <div class="fbt-summary">
+      <div>
+        <strong>Total:</strong>
+        <span id="fbt-total"></span>
+        <div id="fbt-save" class="fbt-save"></div>
+      </div>
+
+      <button type="button" id="fbt-add-to-cart" class="fbt-btn">
+        Add Selected to Cart
+      </button>
+    </div>
+
+  </form>
+
+</div>
+
+<script>
+  window.MAIN_PRODUCT_PRICE = {{ product.selected_or_first_available_variant.price | default: 0 }};
+</script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+  const checkboxes = document.querySelectorAll(".fbt-checkbox");
+  const totalEl = document.getElementById("fbt-total");
+  const saveEl = document.getElementById("fbt-save");
+  const addBtn = document.getElementById("fbt-add-to-cart");
+
+  function updateTotal() {
+
+    let total = window.MAIN_PRODUCT_PRICE;
+    let selectedCount = 0;
+
+    checkboxes.forEach(cb => {
+      if (cb.checked) {
+        total += parseInt(cb.dataset.price) || 0;
+        selectedCount++;
+      }
+    });
+
+    let discountPercent = 0;
+
+    if (selectedCount === 1) {
+      discountPercent = 5;
+    } else if (selectedCount === 2) {
+      discountPercent = 10;
+    } else if (selectedCount >= 3) {
+      discountPercent = 15;
+    }
+
+    const discountAmount = (total * discountPercent) / 100;
+    const finalTotal = total - discountAmount;
+
+    totalEl.innerText = (finalTotal / 100).toLocaleString("en-IN", {
+      style: "currency",
+      currency: "INR"
+    });
+
+    saveEl.innerText =
+      discountPercent > 0
+        ? `Save ${discountPercent}% (₹${(discountAmount / 100).toFixed(0)})`
+        : "";
+  }
+
+  checkboxes.forEach(cb => cb.addEventListener("change", updateTotal));
+  updateTotal();
+
+  addBtn.addEventListener("click", function () {
+
+    let items = [];
+
+    items.push({
+      id: {{ product.selected_or_first_available_variant.id }},
+      quantity: 1
+    });
+
+    checkboxes.forEach(cb => {
+      if (cb.checked) {
+        items.push({
+          id: cb.dataset.variant,
+          quantity: 1
+        });
+      }
+    });
+
+    fetch("/cart/add.js", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ items })
+    }).then(() => {
+      window.location.href = "/cart";
+    });
+
+  });
+
+});
+</script>
+
+<style>
+.fbt-products {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.fbt-list .fbt-item {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.fbt-offer-text {
+  font-size: 14px;
+  color: #555;
+  margin-bottom: 12px;
+}
+
+.fbt-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+.fbt-grid .fbt-item {
+  border: 1px solid #e5e5e5;
+  padding: 12px;
+  border-radius: 8px;
+  flex-direction: column;
+}
+
+.fbt-info {
+  display: flex;
+  flex-direction: column;
+}
+
+.fbt-title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.fbt-price {
+  font-size: 14px;
+}
+
+.fbt-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 16px;
+}
+
+.fbt-save {
+  font-size: 13px;
+  color: green;
+  margin-top: 4px;
+}
+
+.fbt-btn {
+  background: #000;
+  color: #fff;
+  padding: 12px 18px;
+  border-radius: 8px;
+  border: none;
+  cursor: pointer;
+}
+</style>
+
+{% schema %}
+{
+  "name": "Frequently Bought",
+  "settings": [
+    {
+      "type": "select",
+      "id": "layout",
+      "label": "Select layout",
+      "options": [
+        { "value": "list", "label": "Classic List" },
+        { "value": "grid", "label": "Grid" }
+      ],
+      "default": "list"
+    },
+    {
+      "type": "color",
+      "id": "title_color",
+      "label": "Title color",
+      "default": "#000000"
+    },
+    {
+      "type": "range",
+      "id": "title_size",
+      "label": "Title font size",
+      "min": 14,
+      "max": 40,
+      "step": 1,
+      "default": 22
+    },
+    {
+      "type": "select",
+      "id": "font_weight",
+      "label": "Title font weight",
+      "options": [
+        { "value": "400", "label": "Regular" },
+        { "value": "600", "label": "Semi Bold" },
+        { "value": "700", "label": "Bold" }
+      ],
+      "default": "600"
+    }
+  ],
+  "presets": [
+    {
+      "name": "Frequently Bought"
+    }
+  ]
+}
+{% endschema %}
